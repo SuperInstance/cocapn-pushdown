@@ -1,0 +1,10 @@
+[package]
+name = "cocapn-pushdown"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", optional = true, features = ["derive"] }
+thiserror = "2"
+chrono = { version = "0.4", features = ["serde"] }
