@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use crate::device_profile::DeviceProfile;
+use crate::fallback::FallbackConfig;
 use crate::feature::{ComputeClass, DeviceTier, Feature};
 
 /// Describes how a feature performs on a specific device.
@@ -74,34 +75,6 @@ impl std::fmt::Display for PerformanceClass {
             PerformanceClass::Degraded => write!(f, "degraded"),
             PerformanceClass::Unusable => write!(f, "unusable"),
         }
-    }
-}
-
-/// Configuration representing what to enable/drop for a given device.
-#[derive(Debug, Clone)]
-pub struct FallbackConfig {
-    tier: DeviceTier,
-    enabled_features: Vec<String>,
-    degraded_features: Vec<(String, Vec<Degradation>)>,
-    dropped_features: Vec<String>,
-    estimated_capability_pct: f64,
-}
-
-impl FallbackConfig {
-    pub fn tier(&self) -> DeviceTier {
-        self.tier
-    }
-    pub fn enabled_features(&self) -> &[String] {
-        &self.enabled_features
-    }
-    pub fn degraded_features(&self) -> &[(String, Vec<Degradation>)] {
-        &self.degraded_features
-    }
-    pub fn dropped_features(&self) -> &[String] {
-        &self.dropped_features
-    }
-    pub fn estimated_capability_pct(&self) -> f64 {
-        self.estimated_capability_pct
     }
 }
 
@@ -219,13 +192,7 @@ pub fn generate_fallback_config(features: &[Feature], device: &DeviceProfile) ->
         (usable as f64 / total as f64) * 100.0
     };
 
-    FallbackConfig {
-        tier: device.tier(),
-        enabled_features: enabled,
-        degraded_features: degraded,
-        dropped_features: dropped,
-        estimated_capability_pct: pct,
-    }
+    FallbackConfig::new(device.tier(), enabled, degraded, dropped, pct)
 }
 
 /// Returns how many tiers apart two device tiers are (absolute difference).
