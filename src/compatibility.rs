@@ -137,14 +137,14 @@ pub fn check_compatibility(feature: &Feature, device: &DeviceProfile) -> Compati
     }
 
     let has_degradations = !degradations.is_empty();
-    let performance = if device_tier >= feature.source_tier() {
-        PerformanceClass::Native
-    } else if has_degradations && device_tier >= feature_min {
-        PerformanceClass::Degraded
-    } else if device_tier >= feature_min {
-        PerformanceClass::Adequate
-    } else {
+    let performance = if device_tier < feature_min {
         PerformanceClass::Unusable
+    } else if has_degradations {
+        PerformanceClass::Degraded
+    } else if device_tier >= feature.source_tier() {
+        PerformanceClass::Native
+    } else {
+        PerformanceClass::Adequate
     };
 
     CompatibilityReport {
@@ -402,9 +402,35 @@ mod tests {
         );
         let report = check_compatibility(&big_feature, &mcu);
         assert!(report.can_run()); // min tier is Mcu, so it *can* run
+        assert_eq!(
+            report.estimated_performance(),
+            PerformanceClass::Degraded,
+            "same-tier feature with insufficient memory should be degraded, not native"
+        );
         assert!(report
             .degradations()
             .iter()
             .any(|d| matches!(d, Degradation::LowerResolution)));
+    }
+
+    #[test]
+    fn same_tier_dependency_shortage_is_degraded() {
+        let mcu = DeviceProfile::esp32();
+        let feature = Feature::new(
+            "controller",
+            "Needs deps",
+            DeviceTier::Mcu,
+            DeviceTier::Mcu,
+            1024,
+            ComputeClass::Trivial,
+        )
+        .with_dependencies(vec!["gps".into(), "imu".into()]);
+        let report = check_compatibility(&feature, &mcu);
+        assert!(report.can_run());
+        assert_eq!(
+            report.estimated_performance(),
+            PerformanceClass::Degraded,
+            "same-tier feature with missing dependency support should be degraded, not native"
+        );
     }
 }
