@@ -187,10 +187,16 @@ impl VersionManager {
             .collect();
 
         let features_degraded_changed: Vec<String> = {
-            let f1_degraded: Vec<&str> =
-                f1.degraded_features().iter().map(|(n, _)| n.as_str()).collect();
-            let f2_degraded: Vec<&str> =
-                f2.degraded_features().iter().map(|(n, _)| n.as_str()).collect();
+            let f1_degraded: Vec<&str> = f1
+                .degraded_features()
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .collect();
+            let f2_degraded: Vec<&str> = f2
+                .degraded_features()
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .collect();
             let mut changed = Vec::new();
             for n in &f1_degraded {
                 if !f2_degraded.contains(n) {
@@ -205,8 +211,7 @@ impl VersionManager {
             changed
         };
 
-        let capability_pct_change =
-            f2.estimated_capability_pct() - f1.estimated_capability_pct();
+        let capability_pct_change = f2.estimated_capability_pct() - f1.estimated_capability_pct();
 
         Ok(ConfigDiff {
             from_id: v1.to_string(),
@@ -223,8 +228,8 @@ impl VersionManager {
 mod tests {
     use super::*;
     use crate::device_profile::DeviceProfile;
-    use crate::feature::{ComputeClass, DeviceTier, Feature};
     use crate::fallback::generate;
+    use crate::feature::{ComputeClass, DeviceTier, Feature};
 
     fn make_config(tier: DeviceTier, enabled: Vec<&str>) -> FallbackConfig {
         FallbackConfig::new(
@@ -338,9 +343,30 @@ mod tests {
     fn end_to_end_versioning() {
         let mut vm = VersionManager::new();
         let features = vec![
-            Feature::new("pid", "", DeviceTier::Mcu, DeviceTier::Mcu, 512, ComputeClass::Trivial),
-            Feature::new("gps", "", DeviceTier::Mcu, DeviceTier::Mcu, 4096, ComputeClass::Trivial),
-            Feature::new("chart", "", DeviceTier::Workstation, DeviceTier::Sbc, 8_000_000, ComputeClass::Heavy),
+            Feature::new(
+                "pid",
+                "",
+                DeviceTier::Mcu,
+                DeviceTier::Mcu,
+                512,
+                ComputeClass::Trivial,
+            ),
+            Feature::new(
+                "gps",
+                "",
+                DeviceTier::Mcu,
+                DeviceTier::Mcu,
+                4096,
+                ComputeClass::Trivial,
+            ),
+            Feature::new(
+                "chart",
+                "",
+                DeviceTier::Workstation,
+                DeviceTier::Sbc,
+                8_000_000,
+                ComputeClass::Heavy,
+            ),
         ];
 
         // Save esp32 config

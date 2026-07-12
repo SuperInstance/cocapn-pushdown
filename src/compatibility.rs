@@ -46,7 +46,9 @@ impl std::fmt::Display for Degradation {
         match self {
             Degradation::LowerResolution => write!(f, "lower resolution"),
             Degradation::LowerFramerate => write!(f, "lower framerate"),
-            Degradation::ReducedAccuracy(pct) => write!(f, "reduced accuracy ({:.0}%)", pct * 100.0),
+            Degradation::ReducedAccuracy(pct) => {
+                write!(f, "reduced accuracy ({:.0}%)", pct * 100.0)
+            }
             Degradation::MissingFeatures(feats) => {
                 write!(f, "missing features: {}", feats.join(", "))
             }
@@ -144,7 +146,10 @@ pub fn check_compatibility(feature: &Feature, device: &DeviceProfile) -> Compati
         }
 
         // GPU-dependent features without GPU
-        if feature.compute_class() == ComputeClass::Heavy && !device.has_gpu() && device_tier < DeviceTier::Cloud {
+        if feature.compute_class() == ComputeClass::Heavy
+            && !device.has_gpu()
+            && device_tier < DeviceTier::Cloud
+        {
             degradations.push(Degradation::LowerResolution);
             degradations.push(Degradation::IncreasedLatency(Duration::from_secs(1)));
         }
@@ -153,7 +158,9 @@ pub fn check_compatibility(feature: &Feature, device: &DeviceProfile) -> Compati
     // Check for missing dependency features (we can't verify all deps here,
     // but flag if the feature itself depends on higher-tier capabilities)
     if device_tier == DeviceTier::Mcu && !feature.dependencies().is_empty() {
-        degradations.push(Degradation::MissingFeatures(feature.dependencies().to_vec()));
+        degradations.push(Degradation::MissingFeatures(
+            feature.dependencies().to_vec(),
+        ));
     }
 
     let has_degradations = !degradations.is_empty();
@@ -177,10 +184,7 @@ pub fn check_compatibility(feature: &Feature, device: &DeviceProfile) -> Compati
 }
 
 /// Given a list of desired features, return compatibility reports for each.
-pub fn find_best_features(
-    device: &DeviceProfile,
-    desired: &[Feature],
-) -> Vec<CompatibilityReport> {
+pub fn find_best_features(device: &DeviceProfile, desired: &[Feature]) -> Vec<CompatibilityReport> {
     desired
         .iter()
         .map(|f| check_compatibility(f, device))
@@ -188,10 +192,7 @@ pub fn find_best_features(
 }
 
 /// Generate a fallback configuration for a device given a set of features.
-pub fn generate_fallback_config(
-    features: &[Feature],
-    device: &DeviceProfile,
-) -> FallbackConfig {
+pub fn generate_fallback_config(features: &[Feature], device: &DeviceProfile) -> FallbackConfig {
     let reports: Vec<CompatibilityReport> = find_best_features(device, features);
 
     let mut enabled = Vec::new();
@@ -343,8 +344,12 @@ mod tests {
         assert_eq!(config.enabled_features()[0], "pid_control");
         // chart_render (Sbc min tier) and sensor_fusion (EdgeAi) both dropped
         assert_eq!(config.dropped_features().len(), 2);
-        assert!(config.dropped_features().contains(&"sensor_fusion".to_string()));
-        assert!(config.dropped_features().contains(&"chart_render".to_string()));
+        assert!(config
+            .dropped_features()
+            .contains(&"sensor_fusion".to_string()));
+        assert!(config
+            .dropped_features()
+            .contains(&"chart_render".to_string()));
     }
 
     #[test]

@@ -357,7 +357,9 @@ mod tests {
             DeviceProfile::workstation_4050(),
         ] {
             let config = generate(device, &features);
-            assert!(!config.enabled_features().is_empty() || !config.degraded_features().is_empty());
+            assert!(
+                !config.enabled_features().is_empty() || !config.degraded_features().is_empty()
+            );
             assert!(config.estimated_capability_pct() >= 0.0);
             assert!(config.estimated_capability_pct() <= 100.0);
         }
