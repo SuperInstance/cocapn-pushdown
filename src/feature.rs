@@ -3,11 +3,11 @@ use std::fmt;
 /// Device capability tiers — roughly ordered by compute power.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DeviceTier {
-    Mcu,       // ESP32-class microcontroller
-    Sbc,       // Raspberry Pi-class single-board computer
-    EdgeAi,    // Jetson Nano / Orin-class edge AI
+    Mcu,         // ESP32-class microcontroller
+    Sbc,         // Raspberry Pi-class single-board computer
+    EdgeAi,      // Jetson Nano / Orin-class edge AI
     Workstation, // Desktop / laptop with dedicated GPU
-    Cloud,     // Server / cluster
+    Cloud,       // Server / cluster
 }
 
 impl fmt::Display for DeviceTier {

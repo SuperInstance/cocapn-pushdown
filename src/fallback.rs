@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::compatibility::{check_compatibility, Degradation};
 use crate::device_profile::DeviceProfile;
 use crate::feature::{DeviceTier, Feature};
@@ -72,7 +74,7 @@ impl FallbackConfig {
         if !self.degraded_features.is_empty() {
             out.push_str("\n[features.degraded]\n");
             for (name, degs) in &self.degraded_features {
-                let deg_str: Vec<String> = degs.iter().map(|d| d.to_string()).collect();
+                let deg_str: Vec<String> = degs.iter().map(|d| format!("\"{d}\"")).collect();
                 out.push_str(&format!("{} = [{}]\n", name, deg_str.join(", ")));
             }
         }
@@ -132,8 +134,21 @@ impl FallbackConfig {
                     dropped.push(key.to_string());
                 }
                 "features.degraded" => {
-                    // Simplified: just capture the name with a generic degradation
-                    degraded.push((key.to_string(), vec![Degradation::LowerResolution]));
+                    let inner = value
+                        .strip_prefix('[')
+                        .and_then(|s| s.strip_suffix(']'))
+                        .ok_or_else(|| format!("invalid degraded list for {key}: {value}"))?;
+                    let degs: Vec<Degradation> = if inner.trim().is_empty() {
+                        Vec::new()
+                    } else {
+                        inner
+                            .split("\", \"")
+                            .map(|s| s.trim().trim_matches('"'))
+                            .filter(|s| !s.is_empty())
+                            .map(Self::parse_degradation)
+                            .collect::<Result<Vec<_>, _>>()?
+                    };
+                    degraded.push((key.to_string(), degs));
                 }
                 _ => {}
             }
@@ -146,6 +161,69 @@ impl FallbackConfig {
             dropped_features: dropped,
             estimated_capability_pct: capability_pct,
         })
+    }
+
+    fn parse_degradation(s: &str) -> Result<Degradation, String> {
+        let s = s.trim();
+        match s {
+            "lower resolution" => return Ok(Degradation::LowerResolution),
+            "lower framerate" => return Ok(Degradation::LowerFramerate),
+            _ => {}
+        }
+
+        if let Some(inner) = s
+            .strip_prefix("reduced accuracy (")
+            .and_then(|rest| rest.strip_suffix("%)"))
+        {
+            let pct = inner
+                .parse::<f64>()
+                .map_err(|e| format!("invalid accuracy percentage: {e}"))?;
+            return Ok(Degradation::ReducedAccuracy(pct / 100.0));
+        }
+
+        if let Some(inner) = s.strip_prefix("missing features: ") {
+            let feats = if inner.is_empty() {
+                Vec::new()
+            } else {
+                inner.split(", ").map(String::from).collect()
+            };
+            return Ok(Degradation::MissingFeatures(feats));
+        }
+
+        if let Some(inner) = s
+            .strip_prefix("increased latency (")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            return Self::parse_duration(inner).map(Degradation::IncreasedLatency);
+        }
+
+        Err(format!("unknown degradation: {s}"))
+    }
+
+    fn parse_duration(s: &str) -> Result<Duration, String> {
+        let s = s.trim();
+        let parse_num = |num: &str| {
+            num.parse::<u64>()
+                .map_err(|e| format!("invalid duration value: {e}"))
+        };
+
+        if let Some(num) = s.strip_suffix("ms") {
+            return Ok(Duration::from_millis(parse_num(num)?));
+        }
+        if let Some(num) = s.strip_suffix("µs") {
+            return Ok(Duration::from_micros(parse_num(num)?));
+        }
+        if let Some(num) = s.strip_suffix("us") {
+            return Ok(Duration::from_micros(parse_num(num)?));
+        }
+        if let Some(num) = s.strip_suffix("ns") {
+            return Ok(Duration::from_nanos(parse_num(num)?));
+        }
+        if let Some(num) = s.strip_suffix('s') {
+            return Ok(Duration::from_secs(parse_num(num)?));
+        }
+
+        Err(format!("unknown duration format: {s}"))
     }
 
     /// Compute the gap relative to a "full" system (cloud tier, all features).
@@ -316,11 +394,64 @@ mod tests {
         let parsed = FallbackConfig::from_toml(&toml).unwrap();
         assert_eq!(parsed.tier(), config.tier());
         assert_eq!(parsed.enabled_features(), config.enabled_features());
+        assert_eq!(parsed.dropped_features(), config.dropped_features());
+        assert_eq!(parsed.degraded_features(), config.degraded_features());
+        assert!(
+            (parsed.estimated_capability_pct() - config.estimated_capability_pct()).abs()
+                < f64::EPSILON
+        );
+    }
+
+    #[test]
+    fn toml_round_trip_all_degradation_variants() {
+        use std::time::Duration;
+
+        let config = FallbackConfig::new(
+            DeviceTier::EdgeAi,
+            vec!["pid".into()],
+            vec![(
+                "chart".into(),
+                vec![
+                    Degradation::LowerResolution,
+                    Degradation::LowerFramerate,
+                    Degradation::ReducedAccuracy(0.6),
+                    Degradation::MissingFeatures(vec!["gps".into(), "imu".into()]),
+                    Degradation::IncreasedLatency(Duration::from_millis(200)),
+                ],
+            )],
+            vec!["sensor_fusion".into()],
+            66.6,
+        );
+        let parsed = FallbackConfig::from_toml(&config.to_toml()).unwrap();
+        assert_eq!(parsed.tier(), config.tier());
+        assert_eq!(parsed.enabled_features(), config.enabled_features());
+        assert_eq!(parsed.dropped_features(), config.dropped_features());
+        assert_eq!(parsed.degraded_features(), config.degraded_features());
+        assert!(
+            (parsed.estimated_capability_pct() - config.estimated_capability_pct()).abs()
+                < f64::EPSILON
+        );
     }
 
     #[test]
     fn from_toml_invalid_tier() {
         let result = FallbackConfig::from_toml("[cocapn]\ntier = \"invalid\"\n");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn from_toml_invalid_capability_pct() {
+        let result = FallbackConfig::from_toml(
+            "[cocapn]\ntier = \"mcu\"\ncapability_pct = \"not-a-number\"\n",
+        );
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn from_toml_malformed_degraded_list() {
+        let result = FallbackConfig::from_toml(
+            "[cocapn]\ntier = \"mcu\"\n\n[features.degraded]\nbad = not-a-list\n",
+        );
         assert!(result.is_err());
     }
 
@@ -357,7 +488,9 @@ mod tests {
             DeviceProfile::workstation_4050(),
         ] {
             let config = generate(device, &features);
-            assert!(!config.enabled_features().is_empty() || !config.degraded_features().is_empty());
+            assert!(
+                !config.enabled_features().is_empty() || !config.degraded_features().is_empty()
+            );
             assert!(config.estimated_capability_pct() >= 0.0);
             assert!(config.estimated_capability_pct() <= 100.0);
         }
