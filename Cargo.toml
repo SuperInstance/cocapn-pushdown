@@ -3,6 +3,7 @@ name = "cocapn-pushdown"
 version = "0.1.0"
 license = "MIT"
 edition = "2021"
+description = "CoCapn push-down engine — AI-optional feature degradation, device profiles, A/B versioned fallback configs"
 
 [dependencies]
 serde = { version = "1", optional = true, features = ["derive"] }
